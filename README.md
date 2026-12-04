@@ -34,12 +34,12 @@ Ao final, o interpretador deve conter:
 
 | Arquivo | Descrição |
 |---|---|
-| `Lexer.hs` | Definição dos tokens, da AST (`Expr`), dos tipos (`Ty`) e do analisador léxico |
+| `Lexer.hs` | Definição dos tokens, da AST (`Expr`), dos tipos (`Ty`), do analisador léxico e do pretty-printer (`showExpr`, `showTy`) |
 | `Parser.y` | Gramática para o gerador de parsers **Happy** |
 | `Parser.hs` | Parser gerado pelo Happy a partir de `Parser.y` (não editar à mão) |
 | `TypeChecker.hs` | Verificação/inferência de tipos (`inferType`, `typecheck`) |
-| `Interpreter.hs` | Substituição, avaliação big-step (`eval`) e small-step (`step`, `execute`) |
-| `Main.hs` | Ponto de entrada: `lexer → parser → typecheck → eval` |
+| `Interpreter.hs` | Substituição (`subst`), grande passo (`evalV`, `eval`), pequeno passo (`step`, `execute`) e traço de execução (`printTrace`) |
+| `Main.hs` | Ponto de entrada: `lexer → parser → typecheck`, depois imprime o traço de execução e o resultado do grande passo |
 
 ## Como compilar e executar
 
@@ -51,26 +51,94 @@ cabal update
 cabal install happy
 
 # gerar o parser a partir da gramática
-happy Parser.y
+happy --ghc Parser.y
 
 # compilar
 ghc Main.hs -o main
 
-# executar (o programa é lido da entrada padrão)
-echo "2 + 3" | ./main
+# executar (o programa é lido da entrada padrão;
+# use aspas simples por causa do \ dos lambdas)
+echo 'let x = 2 + 3 in x * x' | ./main
 ```
 
-Sempre que `Parser.y` for alterado, rode `happy Parser.y` novamente para regenerar `Parser.hs`.
+Sempre que `Parser.y` for alterado, rode `happy --ghc Parser.y` novamente para regenerar `Parser.hs`.
 
 ## Estado atual
 
-Ponto de partida vindo das aulas:
+| Requisito | Situação |
+|---|---|
+| Operadores aritméticos, booleanos e relacionais | Feito |
+| Cálculo lambda (abstração, aplicação, variáveis) | Feito |
+| Operador `let` | Feito |
+| Funcionalidade vista em aula (Tuplas, Listas, Records, Fix…) | Pendente |
+| Funcionalidade nova do grupo | Pendente |
+| Exemplos de programas | Feito (ver abaixo) |
 
-- **Lexer/Parser:** reconhecem apenas números inteiros, `+`, `*` e parênteses.
-- **AST:** já possui `Num`, `Boolean`, `Sum`, `Mult`, `Equal`, `If`, `Var`, `Lam`, `App`.
-- **TypeChecker:** falta o caso de `Mult` (por isso `2 * 3` ainda gera erro em tempo de execução).
-- **Interpreter:** `eval` cobre apenas `Num`, `Sum` e `Mult`; `step` cobre `Sum`, `Mult` e aplicação de lambdas.
+## A linguagem
+
+### Sintaxe
+
+| Construção | Sintaxe | Tipo |
+|---|---|---|
+| Inteiros | `0`, `42` | `Int` |
+| Booleanos | `true`, `false` | `Bool` |
+| Strings | `"texto"` (sem sequências de escape) | `String` |
+| Aritméticos | `+`, `-`, `*`, `/`, `^` | `Int × Int → Int` |
+| Lógicos | `&&`, `\|\|` | `Bool × Bool → Bool` |
+| Menor que | `<` | `Int × Int → Bool` |
+| Igualdade | `==` | `T × T → Bool`, com `T` ∈ {`Int`, `Bool`, `String`} |
+| Concatenação | `++` | `String × String → String` |
+| Condicional | `if c then e1 else e2` | `c : Bool`, `e1` e `e2` do mesmo tipo |
+| Variável | `x`, `soma`, `n_1` | tipo dado pelo contexto |
+| Abstração | `\x : Int -> corpo` | `Int → tipo do corpo` |
+| Aplicação | `f a b` (= `(f a) b`) | |
+| Let | `let x = e1 in e2` | tipo de `x` inferido de `e1` |
+| Tipos | `Int`, `Bool`, `String`, `(Int -> Int)` | |
+
+Precedência, da menor para a maior: `let`/lambda/`if`, `||`, `&&`, `==` e `<`, `++`, `+` e `-`, `*` e `/`, `^`, aplicação.
+Na anotação de um lambda, tipos função precisam de parênteses: `\f : (Int -> Int) -> f 1`.
+
+### Semântica
+
+- **Pequeno passo (`step`):** os operandos são avaliados da **direita para a esquerda**. Exceção: `&&` e `||` avaliam a esquerda primeiro, com curto-circuito.
+- **Aplicação e `let`:** chamada por valor. O argumento (ou a definição do `let`) é reduzido até virar valor antes da substituição.
+- **Grande passo (`evalV`):** devolve `Maybe Expr`. Erros em tempo de execução, como divisão por zero, resultam em `Nothing`. No pequeno passo, a divisão por zero não tem regra, então o termo fica preso e o traço para.
+- **Erros de tipo:** mostram a expressão problemática e, nas aplicações, o nome da função e a posição do argumento que falhou.
+- O `let` não é recursivo.
 
 ## Exemplos
 
-_A definir conforme as funcionalidades forem implementadas._
+```
+$ echo 'let x = 2 + 3 in x * x' | ./main
+Traço de execução (pequeno passo):
+  0) let x = 2 + 3 in x * x
+  1) let x = 5 in x * x
+  2) 5 * 5
+  3) 25
+Resultado (grande passo):
+25
+```
+
+| Programa | Resultado |
+|---|---|
+| `(1 + 2) * (8 / 2)` | `12` |
+| `2 ^ 3 ^ 2` | `512` |
+| `1 < 2 && 2 < 1 \|\| true` | `true` |
+| `if "ab" == "a" ++ "b" then 1 else 2` | `1` |
+| `let nome = "Ana" in "Ola, " ++ nome ++ "!"` | `"Ola, Ana!"` |
+| `(\f : (Int -> Int) -> f (f 3)) (\n : Int -> n * 2)` | `12` |
+| `let dobro = \n : Int -> n * 2 in let quad = \n : Int -> dobro (dobro n) in quad 5` | `20` |
+| `let ehPar = \n : Int -> n - n / 2 * 2 == 0 in if ehPar 4 then "par" else "impar"` | `"par"` |
+| `(1 + 1) / (2 - 2)` | `Erro em tempo de execução (ex.: divisão por zero)` |
+
+Exemplos de erros de tipo:
+
+```
+$ echo 'let soma = \a : Int -> \b : Int -> a + b in soma 1 true' | ./main
+Type error: Erro na chamada da função 'soma': o argumento 2 deve ser do tipo Int, mas recebeu Bool
+  na expressão: soma 1 true
+
+$ echo '1 == "a"' | ./main
+Type error: Erro: Comparação (==) entre tipos diferentes: Int e String
+  na expressão: 1 == "a"
+```
