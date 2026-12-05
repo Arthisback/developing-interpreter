@@ -5,6 +5,7 @@
 *.dyn_o
 main
 dist-newstyle/
+build/
 
 # Assignment statement
 *.pdf

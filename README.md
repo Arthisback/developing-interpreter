@@ -63,6 +63,22 @@ echo 'let x = 2 + 3 in x * x' | ./main
 
 Sempre que `Parser.y` for alterado, rode `happy --ghc Parser.y` novamente para regenerar `Parser.hs`.
 
+## Testes
+
+```bash
+bash tests/run.sh
+```
+
+O script regenera o parser, compila o interpretador em `build/` e roda os casos de [`tests/casos.txt`](tests/casos.txt) (léxico, sintaxe e precedência, tipos, semântica, lambda/`let` e erros). Cada linha tem o formato:
+
+```
+programa ||| trecho esperado na saída
+```
+
+Além de conferir a saída, para todo programa que passa pelo type checker o script verifica se o **pequeno passo** e o **grande passo** concordam (mesmo valor final, ou os dois falham). Termina com código 0 se tudo passou e 1 caso contrário.
+
+Para rodar outro arquivo de casos ou um binário já compilado: `CASOS=meus.txt bash tests/run.sh build/main`.
+
 ## Estado atual
 
 | Requisito | Situação |
@@ -105,6 +121,14 @@ Na anotação de um lambda, tipos função precisam de parênteses: `\f : (Int -
 - **Grande passo (`evalV`):** devolve `Maybe Expr`. Erros em tempo de execução, como divisão por zero, resultam em `Nothing`. No pequeno passo, a divisão por zero não tem regra, então o termo fica preso e o traço para.
 - **Erros de tipo:** mostram a expressão problemática e, nas aplicações, o nome da função e a posição do argumento que falhou.
 - O `let` não é recursivo.
+
+### Limitações conhecidas
+
+- **Overflow de inteiros:** o tipo `Int` da linguagem é o `Int` de 64 bits do Haskell, que dá a volta silenciosamente ao passar do limite (±9.223.372.036.854.775.807), sem nenhum erro. Exemplos: `2 ^ 63` → `-9223372036854775808`, `2 ^ 64` → `0`, e o literal `99999999999999999999` é lido como `7766279631452241919`.
+- **Sem literais negativos:** `-1` é erro de sintaxe; escreva `0 - 1`.
+- **Divisão inteira arredonda para baixo** (como o `div` do Haskell): `7 / (0 - 2)` → `-4`, não `-3`.
+- **Strings sem sequências de escape:** `\n`, `\"` etc. não são interpretados; uma string não pode conter aspas.
+- **O traço cresce rápido:** cada passo imprime a expressão inteira, então programas com milhares de passos geram saídas grandes (uma soma de 5000 termos gera ~73 MB de traço).
 
 ## Exemplos
 

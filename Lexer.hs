@@ -112,41 +112,53 @@ lexKw cs = case span isIdChar cs of
   where isIdChar c = isAlphaNum c || c == '_'
 
 -- Pretty-printer da AST (usado no traço de execução e nas mensagens de erro).
+-- Monta o texto com ShowS (funções String -> String) para que o custo seja
+-- linear no tamanho da expressão; com (++) aninhado ficava quadrático e o
+-- traço de expressões longas demorava muito.
 showExpr :: Expr -> String
-showExpr (Num n) = show n
-showExpr (Boolean True) = "true"
-showExpr (Boolean False) = "false"
-showExpr (Str s) = show s
-showExpr (Var x) = x
-showExpr (Sum e1 e2) = showBin e1 "+" e2
-showExpr (Mult e1 e2) = showBin e1 "*" e2
-showExpr (Sub e1 e2) = showBin e1 "-" e2
-showExpr (Div e1 e2) = showBin e1 "/" e2
-showExpr (Exp e1 e2) = showBin e1 "^" e2
-showExpr (And e1 e2) = showBin e1 "&&" e2
-showExpr (Or e1 e2) = showBin e1 "||" e2
-showExpr (Lt e1 e2) = showBin e1 "<" e2
-showExpr (Equal e1 e2) = showBin e1 "==" e2
-showExpr (Concat e1 e2) = showBin e1 "++" e2
-showExpr (Let x e1 e2) =
-    "let " ++ x ++ " = " ++ showExpr e1 ++ " in " ++ showExpr e2
-showExpr (If e1 e2 e3) =
-    "if " ++ showExpr e1 ++ " then " ++ showExpr e2 ++ " else " ++ showExpr e3
-showExpr (Lam x t body) = "(\\" ++ x ++ " : " ++ showTy t ++ " -> " ++ showExpr body ++ ")"
-showExpr (App e1@(App _ _) e2) = showExpr e1 ++ " " ++ showAtom e2  -- f a b, sem parênteses
-showExpr (App e1 e2) = showAtom e1 ++ " " ++ showAtom e2
+showExpr e = showsExpr e ""
 
-showBin :: Expr -> String -> Expr -> String
-showBin e1 op e2 = showAtom e1 ++ " " ++ op ++ " " ++ showAtom e2
+showsExpr :: Expr -> ShowS
+showsExpr (Num n) = shows n
+showsExpr (Boolean True) = showString "true"
+showsExpr (Boolean False) = showString "false"
+-- Strings aparecem como foram escritas (sem escapar acentos ou \).
+showsExpr (Str s) = showChar '"' . showString s . showChar '"'
+showsExpr (Var x) = showString x
+showsExpr (Sum e1 e2) = showsBin e1 "+" e2
+showsExpr (Mult e1 e2) = showsBin e1 "*" e2
+showsExpr (Sub e1 e2) = showsBin e1 "-" e2
+showsExpr (Div e1 e2) = showsBin e1 "/" e2
+showsExpr (Exp e1 e2) = showsBin e1 "^" e2
+showsExpr (And e1 e2) = showsBin e1 "&&" e2
+showsExpr (Or e1 e2) = showsBin e1 "||" e2
+showsExpr (Lt e1 e2) = showsBin e1 "<" e2
+showsExpr (Equal e1 e2) = showsBin e1 "==" e2
+showsExpr (Concat e1 e2) = showsBin e1 "++" e2
+showsExpr (Let x e1 e2) =
+    showString "let " . showString x . showString " = " . showsExpr e1
+    . showString " in " . showsExpr e2
+showsExpr (If e1 e2 e3) =
+    showString "if " . showsExpr e1 . showString " then " . showsExpr e2
+    . showString " else " . showsExpr e3
+showsExpr (Lam x t body) =
+    showString "(\\" . showString x . showString " : " . showString (showTy t)
+    . showString " -> " . showsExpr body . showChar ')'
+showsExpr (App e1@(App _ _) e2) = showsExpr e1 . showChar ' ' . showsAtom e2  -- f a b, sem parênteses
+showsExpr (App e1 e2) = showsAtom e1 . showChar ' ' . showsAtom e2
+
+showsBin :: Expr -> String -> Expr -> ShowS
+showsBin e1 op e2 =
+    showsAtom e1 . showChar ' ' . showString op . showChar ' ' . showsAtom e2
 
 -- Coloca parênteses em subexpressões compostas.
-showAtom :: Expr -> String
-showAtom e@(Num _) = showExpr e
-showAtom e@(Boolean _) = showExpr e
-showAtom e@(Str _) = showExpr e
-showAtom e@(Var _) = showExpr e
-showAtom e@(Lam _ _ _) = showExpr e
-showAtom e = "(" ++ showExpr e ++ ")"
+showsAtom :: Expr -> ShowS
+showsAtom e@(Num _) = showsExpr e
+showsAtom e@(Boolean _) = showsExpr e
+showsAtom e@(Str _) = showsExpr e
+showsAtom e@(Var _) = showsExpr e
+showsAtom e@(Lam _ _ _) = showsExpr e
+showsAtom e = showChar '(' . showsExpr e . showChar ')'
 
 showTy :: Ty -> String
 showTy TInt = "Int"

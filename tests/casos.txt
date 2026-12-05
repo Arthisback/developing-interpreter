@@ -1,0 +1,114 @@
+# Casos de teste: programa ||| trecho esperado na saída
+# Rodar com: bash tests/run.sh
+
+# ---------- Léxico ----------
+5-3 ||| 2
+1<2&&2<3 ||| true
+x==y ||| Variável não declarada x
+"" ||| ""
+"" ++ "" ||| ""
+"if then else let in" ||| "if then else let in"
+"ação" ++ "!" ||| "ação!"
+"a\b" ||| a\b
+"abc ||| string nao terminada
+1 @ 2 ||| caracter invalido '@'
+iffy ||| Variável não declarada iffy
+letx ||| Variável não declarada letx
+let in1 = 3 in in1 + 1 ||| 4
+let x_1 = 2 in let x2 = 3 in x_1 * x2 ||| 6
+True ||| Variável não declarada True
+# overflow de Int (64 bits) dá a volta silenciosamente: comportamento documentado no README
+99999999999999999999 ||| 7766279631452241919
+1abc ||| Variável não declarada abc
+# ---------- Sintaxe / precedência ----------
+10 - 2 - 3 ||| 5
+100 / 10 / 2 ||| 5
+2 ^ 3 ^ 2 ||| 512
+2 * 3 ^ 2 ||| 18
+1 + 2 * 3 - 4 / 2 ||| 5
+1 + if true then 2 else 3 ||| 3
+if true then 1 else 2 + 3 ||| 1
+(if false then 1 else 2) + 3 ||| 5
+1 + 1 == 2 && 2 < 3 || false ||| true
+"a" ++ "b" == "ab" ||| true
+((((((((((1)))))))))) ||| 1
+ ||| fim inesperado da entrada
+() ||| Erro sintatico no token: TokClosePar
+(1 + 2 ||| fim inesperado da entrada
+1 + 2) ||| Erro sintatico no token: TokClosePar
+-1 ||| Erro sintatico no token: TokSub
+3 - -1 ||| Erro sintatico no token: TokSub
+let x = 1 in ||| fim inesperado da entrada
+let if = 1 in 2 ||| Erro sintatico no token: TokIf
+x = 1 ||| Erro sintatico no token: TokAssign
+(\x : Int -> x) \y : Int -> y ||| Erro sintatico no token: TokLam
+\x : Int -> Int -> x ||| Erro sintatico
+1 < 2 < 3 ||| Menor que (<) exige dois valores do tipo Int
+# ---------- Tipos ----------
+if true then 1 else "a" ||| Ramos do 'if' devem ter o mesmo tipo
+if 0 then 1 else 2 ||| condição do 'if' deve ser Booleana
+"a" < "b" ||| Menor que (<) exige dois valores do tipo Int
+true + 1 ||| Soma exige dois valores do tipo Int
+!true ||| caracter invalido '!'
+1 && true ||| E (&&) exige dois valores do tipo Bool
+(\x : Int -> x) == (\x : Int -> x) ||| Não é possível comparar valores do tipo (Int -> Int)
+let f = \x : Int -> x in f f ||| Erro na chamada da função 'f': o argumento 1 deve ser do tipo Int, mas recebeu (Int -> Int)
+let f = \x : Int -> x in f 1 2 ||| a função 'f' recebe apenas 1 argumento(s)
+\x : Int -> y ||| Variável não declarada y
+(\x : Bool -> if x then "s" else "n") 1 ||| deve ser do tipo Bool, mas recebeu Int
+# ---------- Semântica ----------
+3 - 5 ||| -2
+(3 - 5) * 2 ||| -4
+7 / (0 - 2) ||| -4
+(0 - 7) / 2 ||| -4
+2 ^ 0 ||| 1
+0 ^ 0 ||| 1
+2 ^ (0 - 1) ||| Erro em tempo de execução
+# overflow: ver "Limitações conhecidas" no README
+2 ^ 62 ||| 4611686018427387904
+2 ^ 63 ||| -9223372036854775808
+2 ^ 64 ||| 1) 0
+10 / 0 ||| Erro em tempo de execução
+1 + (2 * (3 / 0)) ||| Erro em tempo de execução
+false && 1 / 0 == 0 ||| false
+true || 1 / 0 == 0 ||| true
+true && 1 / 0 == 0 ||| Erro em tempo de execução
+if true then 1 else 1 / 0 ||| 1
+if false then 1 / 0 else 2 ||| 2
+true == true ||| true
+false == true ||| false
+"abc" == "abd" ||| false
+# ---------- Lambda / let ----------
+\x : Int -> x ||| (\x : Int -> x)
+(\x : Int -> \y : Int -> x) 1 ||| (\y : Int -> 1)
+(\x : Int -> (\x : Int -> x) 5) 3 ||| 5
+(\x : Int -> (\y : Int -> x) 5) 3 ||| 3
+let y = 1 in (\x : Int -> \y : Int -> x + y) y 10 ||| 11
+let x = 1 in (\x : Int -> x * 100) 2 + x ||| 201
+let x = 1 in let f = \y : Int -> x + y in let x = 100 in f 1 ||| 2
+let add = \a : Int -> \b : Int -> a + b in let inc = add 1 in inc 41 ||| 42
+let twice = \f : (Int -> Int) -> \x : Int -> f (f x) in twice (twice (\n : Int -> n + 1)) 0 ||| 4
+(\f : ((Int -> Int) -> Int) -> f (\x : Int -> x + 1)) (\g : (Int -> Int) -> g 10) ||| 11
+(if true then \x : Int -> x + 1 else \x : Int -> x * 2) 5 ||| 6
+(if false then \x : Int -> x + 1 else \x : Int -> x * 2) 5 ||| 10
+let compose = \f : (Int -> Int) -> \g : (Int -> Int) -> \x : Int -> f (g x) in compose (\x : Int -> x + 1) (\x : Int -> x * 2) 5 ||| 11
+let k = \x : String -> \y : Int -> x in k "oi" 3 ++ "!" ||| "oi!"
+let ehPar = \n : Int -> n - n / 2 * 2 == 0 in ehPar 7 || ehPar 8 ||| true
+let max = \a : Int -> \b : Int -> if a < b then b else a in max (max 3 9) 4 ||| 9
+let abs = \n : Int -> if n < 0 then 0 - n else n in abs (3 - 10) ||| 7
+(\x : Int -> 1) (1 / 0) ||| Erro em tempo de execução
+let x = 1 / 0 in 5 ||| Erro em tempo de execução
+let f = \x : Int -> x / 0 in 5 ||| 5
+let f = \x : Int -> x / 0 in f 1 ||| Erro em tempo de execução
+let s = "a" in let s = s ++ s in let s = s ++ s in let s = s ++ s in s ||| "aaaaaaaa"
+# ---------- Pretty-printer ----------
+"ação" ++ " é " ++ "ótima" ||| "ação é ótima"
+let s = "café" in s ++ "!" ||| 1) "café" ++ "!"
+"a\" ||| "a\"
+(\f : (Int -> Int) -> f 1) (\x : Int -> x) ||| 0) (\f : (Int -> Int) -> f 1) (\x : Int -> x)
+let add = \a : Int -> \b : Int -> a + b in add 1 2 ||| 2) (\b : Int -> 1 + b) 2
+1 + (2 + 3) ||| 0) 1 + (2 + 3)
+(1 + 2) + 3 ||| 0) (1 + 2) + 3
+if 1 < 2 then "a" else "b" ||| 0) if 1 < 2 then "a" else "b"
+# ---------- Strings: sem sequências de escape ----------
+"a\"b" ||| string nao terminada
